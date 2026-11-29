@@ -4,17 +4,18 @@ Save an image with Alt-click, or select several images from a page and download 
 
 ## Install PicLatch
 
-Version 0.1.0 is published on all three stores:
+PicLatch is free to install from these stores.
 
 - [Install for Chrome](https://chromewebstore.google.com/detail/piclatch-image-downloader/ggicgejadlmlpodganoimgaeanfpfknj)
 - [Install for Edge](https://microsoftedge.microsoft.com/addons/detail/piclatch-image-download/kdmpdhmckfddlbfdpgdonajpffbijbmi)
 - [Install for Firefox](https://addons.mozilla.org/en-GB/firefox/addon/piclatch-image-downloader/)
 
-[Release packages, source and checksums](https://github.com/DeclanE47/piclatch/releases/tag/v0.1.0) are also available.
+[Release packages, source and checksums](https://github.com/DeclanE47/piclatch/releases) are also available.
 
 ## Using PicLatch
 
 - Hold Alt (Option on Mac) and click an image to save it. You can change the shortcut in Settings.
+- Starting in version 0.1.1, use the same shortcut on Instagram post photos and embeds. For a carousel, advance to the photo you want and click it.
 - Open the toolbar popup and choose **Collect images** to select images from the current page. One selected image downloads directly; multiple images download as one ZIP.
 - Filter by width, or scroll the source page and refresh to find newly loaded images.
 - Pause saving or disable it on a particular website from the popup.

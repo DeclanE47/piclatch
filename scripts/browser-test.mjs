@@ -43,12 +43,13 @@ const server = createServer((req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const port = server.address().port;
 const origin = `http://127.0.0.1:${port}`;
+const instagram = "https://www.instagram.com/p/piclatch-test/";
 const temp = await mkdtemp(join(tmpdir(), "piclatch-test-"));
 const extension = join(temp, "extension");
 await cp("dist/chromium", extension, { recursive: true });
 // Test-only host grant avoids automating browser-native permission approval. Production manifest stays optional-only.
 const manifest = JSON.parse(await readFile(join(extension, "manifest.json")));
-manifest.host_permissions = [origin + "/*"];
+manifest.host_permissions = [origin + "/*", "https://www.instagram.com/*"];
 await writeFile(join(extension, "manifest.json"), JSON.stringify(manifest));
 const context = await chromium.launchPersistentContext(join(temp, "profile"), {
   channel: "chromium",
@@ -306,6 +307,71 @@ try {
   await ui.locator("#mode-label").waitFor();
 
   await ui.screenshot({ path: "test-results/popup.png" });
+
+  // Instagram post overlays and embed links can receive the click instead of the image.
+  const postPhoto = origin + "/image-post.png?token=signed%2Bpost";
+  const nextPhoto = origin + "/image-next.png?token=signed%2Bnext";
+  const embedPhoto = origin + "/image-embed.png?token=signed%2Bembed";
+  await context.route(instagram, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: `<style>
+        ._aagu, .EmbeddedMedia { display:block; position:relative; width:300px; height:220px; }
+        img, #overlay, #unrelated { position:absolute; inset:0; width:100%; height:100%; }
+        .EmbeddedMedia img { pointer-events:none; }
+        img.inactive { opacity:0; }
+        button { position:absolute; right:0; top:0; }
+      </style>
+      <div class="_aagu">
+        <div class="_aagv"><img src="${postPhoto}"><img class="inactive" src="${nextPhoto}"></div>
+        <div id="overlay"></div>
+        <button onclick="for (const img of this.parentNode.querySelectorAll('img')) img.classList.toggle('inactive'); this.textContent='Advanced'">Next</button>
+      </div>
+      <a class="EmbeddedMedia" href="#embed"><img src="${embedPhoto}"></a>
+      <div class="_aagu"><img src="${origin}/image-covered.png"></div>
+      <div id="unrelated" onclick="this.dataset.clicked='true'" style="inset:448px 8px auto; width:300px; height:220px;"></div>`,
+    }),
+  );
+  const instagramPage = await context.newPage();
+  await instagramPage.goto(instagram);
+  await instagramPage.waitForLoadState("networkidle");
+  async function checkPhotoDownload(selector, url) {
+    await instagramPage.locator(selector).click({ modifiers: ["Alt"] });
+    let saved;
+    for (let i = 0; i < 60; i++) {
+      [saved] = await worker.evaluate(
+        (url) => chrome.downloads.search({ url }),
+        url,
+      );
+      if (saved?.state === "complete") break;
+      await instagramPage.waitForTimeout(100);
+    }
+    assert.equal(saved?.state, "complete", `${selector} should save the photo`);
+    assert.deepEqual(await readFile(saved.filename), pixel);
+    assert.equal(instagramPage.url(), instagram);
+  }
+  await checkPhotoDownload("#overlay", postPhoto);
+  await instagramPage.getByRole("button", { name: "Next" }).click({
+    modifiers: ["Alt"],
+  });
+  await instagramPage.getByRole("button", { name: "Advanced" }).waitFor();
+  await checkPhotoDownload("#overlay", nextPhoto);
+  await checkPhotoDownload(".EmbeddedMedia", embedPhoto);
+  await instagramPage.locator("#unrelated").click({ modifiers: ["Alt"] });
+  await instagramPage.locator('#unrelated[data-clicked="true"]').waitFor();
+  const instagramTabId = await worker.evaluate(
+    async (url) => (await chrome.tabs.query({ url }))[0].id,
+    instagram,
+  );
+  const instagramCollection = await context.newPage();
+  await instagramCollection.goto(ext + "collection.html?tab=" + instagramTabId);
+  await instagramCollection
+    .getByRole("checkbox", { name: "Select image-post.png", exact: true })
+    .waitFor();
+  await instagramCollection
+    .getByRole("checkbox", { name: "Select image-embed.png", exact: true })
+    .waitFor();
+
   assert.deepEqual(errors, []);
   await writeFile(
     "test-results/browser.json",
@@ -316,6 +382,7 @@ try {
           "discovery: responsive/background/blob/deduplication",
           "multi-selection ZIP: 4 original images with byte integrity",
           "Alt-click and completion feedback",
+          "Instagram carousel photos and embed links save original bytes without intercepting controls",
           "download byte integrity",
           "pause",
           "normal links",

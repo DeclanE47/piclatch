@@ -78,6 +78,47 @@ void (async () => {
       }
       return undefined;
     }
+    function instagramPhotoAt(target: EventTarget, x: number, y: number) {
+      if (
+        !/(^|\.)instagram\.com$/.test(location.hostname) ||
+        !(target instanceof Element)
+      )
+        return;
+
+      // A post overlay shares a media container with the photo. An embed wraps it in a link.
+      const media = target.closest("._aagu, a.EmbeddedMedia");
+      if (
+        !media ||
+        media.contains(target.closest('button, [role="button"], video'))
+      )
+        return;
+
+      const visibility = { opacityProperty: true, visibilityProperty: true };
+      for (const el of document.elementsFromPoint(x, y)) {
+        if (
+          el instanceof HTMLImageElement &&
+          media.contains(el) &&
+          el.checkVisibility(visibility)
+        ) {
+          const [photo] = image(el);
+          if (photo && safeURL(photo.url)) return photo;
+        }
+      }
+
+      // Embed photos can have pointer-events: none and be absent from the hit stack.
+      for (const el of media.querySelectorAll("img")) {
+        if (
+          getComputedStyle(el).pointerEvents !== "none" ||
+          !el.checkVisibility(visibility)
+        )
+          continue;
+        const { left, right, top, bottom } = el.getBoundingClientRect();
+        if (x >= left && x < right && y >= top && y < bottom) {
+          const [photo] = image(el);
+          if (photo && safeURL(photo.url)) return photo;
+        }
+      }
+    }
     function notify(url: string, ok: boolean, error?: string) {
       document.getElementById("pluck-feedback")?.remove();
       const host = document.createElement("div");
@@ -127,7 +168,9 @@ void (async () => {
               ? e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey
               : e.ctrlKey && !e.altKey && !e.shiftKey && !e.metaKey;
         if (!enabled || e.button !== 0) return;
-        const found = at(e.composedPath()[0]);
+        const target = e.composedPath()[0];
+        const found =
+          at(target) ?? instagramPhotoAt(target, e.clientX, e.clientY);
         if (!found || !safeURL(found.url)) return;
         e.preventDefault();
         e.stopImmediatePropagation();
